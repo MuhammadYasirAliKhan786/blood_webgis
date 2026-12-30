@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.blood/
+*.log
+.DS_Store
+generated/
+.tmp/
