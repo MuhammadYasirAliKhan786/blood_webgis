@@ -10,6 +10,7 @@ const root = path.resolve(__dirname, '..')
 const dist = path.join(root, 'dist')
 const bloodBin = process.env.BLOOD_WEBGIS_BIN || path.join(root, 'blood_webgis')
 const port = Number(process.env.PORT || 8787)
+const host = process.env.BLOOD_WEBGIS_HOST || '127.0.0.1'
 
 const contentTypes = {
   '.html': 'text/html; charset=utf-8',
@@ -147,6 +148,7 @@ const server = http.createServer(async (req, res) => {
   serveStatic(req, res, url.pathname)
 })
 
-server.listen(port, '127.0.0.1', () => {
-  console.log(`Blood Web GIS listening on http://127.0.0.1:${port}`)
+server.listen(port, host, () => {
+  const displayHost = host === '0.0.0.0' ? '127.0.0.1' : host
+  console.log(`Blood Web GIS listening on http://${displayHost}:${port} (bound to ${host})`)
 })

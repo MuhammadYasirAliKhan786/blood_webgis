@@ -1,0 +1,10 @@
+.git
+.devcontainer
+node_modules
+dist
+generated
+.tmp
+blood_webgis
+blood/.blood
+**/*.log
+.DS_Store

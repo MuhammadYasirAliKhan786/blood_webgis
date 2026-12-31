@@ -13,8 +13,18 @@ A local 3D GIS and BIM generator with a Blood CLI core and a MapLibre/Three.js f
 ## Architecture
 
 - `blood/`: Blood package containing AOI validation, WGS84-to-local-meter projection, automatic layout, BIM model generation, and exporters.
-- `server/`: loopback-only Node.js API and static file server. It invokes the compiled Blood CLI for each generation request and proxies validated open basemap/terrain tile requests on the loopback interface.
+- `server/`: Node.js API and static file server, loopback by default. It invokes the compiled Blood CLI for each generation request and proxies validated open basemap/terrain tile requests; Compose publishes only to the host's loopback interface.
 - `web/`: MapLibre map with open Carto basemap and terrarium elevation tiles, polygon/bbox editing, dynamic room editor, and Three.js model rendering. Vite bundles MapLibre’s classic worker for production and development.
+
+## Docker quick start
+
+With Docker Engine and the Compose plugin installed:
+
+```sh
+docker compose up --build
+```
+
+Open **http://127.0.0.1:8787**. Compose publishes the container only to the laptop's loopback interface. For VS Code Dev Containers and host-installation instructions, see the [local setup guide](docs/LOCAL_SETUP.md).
 
 ## Prerequisites
 
@@ -29,7 +39,7 @@ npm run build
 npm start
 ```
 
-Open `http://127.0.0.1:8787`. The server binds only to `127.0.0.1`.
+Open `http://127.0.0.1:8787`. The server binds to `127.0.0.1` by default; set `BLOOD_WEBGIS_HOST` only when running inside an isolated container with loopback-only port publishing.
 
 For development, run the API and Vite dev server in separate terminals:
 
