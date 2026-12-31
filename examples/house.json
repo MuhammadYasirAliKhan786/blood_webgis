@@ -1,0 +1,24 @@
+{
+  "name": "sample_house",
+  "aoi": {
+    "bbox": {
+      "west": 72.8770,
+      "south": 19.0755,
+      "east": 72.8780,
+      "north": 19.0765
+    }
+  },
+  "floors": 2,
+  "floor_height": 3.0,
+  "wall_thickness": 0.2,
+  "rooms": [
+    { "name": "Living Room", "kind": "living", "width": 8.0, "depth": 6.0, "floor": 1, "furniture": true },
+    { "name": "Kitchen", "kind": "kitchen", "width": 5.0, "depth": 4.0, "floor": 1, "furniture": true },
+    { "name": "Bedroom 1", "kind": "bedroom", "width": 4.0, "depth": 4.0, "floor": 1, "furniture": true },
+    { "name": "Bedroom 2", "kind": "bedroom", "width": 4.0, "depth": 4.0, "floor": 1, "furniture": true },
+    { "name": "Bathroom 1", "kind": "bathroom", "width": 3.0, "depth": 3.0, "floor": 1, "furniture": true },
+    { "name": "Living Room Upstairs", "kind": "living", "width": 8.0, "depth": 6.0, "floor": 2, "furniture": true },
+    { "name": "Bedroom Upstairs", "kind": "bedroom", "width": 4.0, "depth": 4.0, "floor": 2, "furniture": true },
+    { "name": "Bathroom Upstairs", "kind": "bathroom", "width": 3.0, "depth": 3.0, "floor": 2, "furniture": true }
+  ]
+}

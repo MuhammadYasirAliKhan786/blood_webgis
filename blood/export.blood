@@ -1,0 +1,280 @@
+namespace blood_webgis
+
+@derive(std.Json)
+pub struct GeoJsonProperties {
+    pub name: str = "",
+    pub category: str = "",
+}
+
+@derive(std.Json)
+pub struct GeoJsonGeometry {
+    @std.Json(rename: "type") pub kind: str = "Polygon",
+    pub coordinates: Vec<Vec<Vec<f64>>> = [],
+}
+
+@derive(std.Json)
+pub struct GeoJsonFeature {
+    @std.Json(rename: "type") pub kind: str = "Feature",
+    pub geometry: GeoJsonGeometry = GeoJsonGeometry {},
+    pub properties: GeoJsonProperties = GeoJsonProperties {},
+}
+
+@derive(std.Json)
+pub struct GeoJsonFeatureCollection {
+    @std.Json(rename: "type") pub kind: str = "FeatureCollection",
+    pub features: Vec<GeoJsonFeature> = [],
+}
+
+priv fn geo_position(lon: f64, lat: f64) -> Vec<f64> {
+    let position: Vec<f64> = Vec.new()
+    position.push(lon)
+    position.push(lat)
+    position
+}
+
+priv fn geo_ring(points: Vec<Point>) -> Vec<Vec<Vec<f64>>> {
+    let ring: Vec<Vec<f64>> = Vec.new()
+    for p in points {
+        ring.push(geo_position(p.lon, p.lat))
+    }
+    if points.len() > 0 {
+        let first: Point = points[0]
+        let last: Point = points[points.len() - 1]
+        if first.lon != last.lon || first.lat != last.lat {
+            ring.push(geo_position(first.lon, first.lat))
+        }
+    }
+    let coordinates: Vec<Vec<Vec<f64>>> = Vec.new()
+    coordinates.push(ring)
+    coordinates
+}
+
+priv fn unproject(p: Point2, origin: Point) -> Point {
+    let lat_rad: f64 = origin.lat * PI / 180.0
+    let cos_lat: f64 = std.f64.cos(lat_rad)
+    Point {
+        lon: origin.lon + p.x / (METERS_PER_DEG_LON * cos_lat),
+        lat: origin.lat + p.y / METERS_PER_DEG_LAT,
+    }
+}
+
+priv fn rect_ring(rect: Rect, origin: Point) -> Vec<Vec<Vec<f64>>> {
+    let points: Vec<Point> = Vec.new()
+    points.push(unproject(Point2 { x: rect.x, y: rect.y }, origin))
+    points.push(unproject(Point2 { x: rect.x + rect.width, y: rect.y }, origin))
+    points.push(unproject(Point2 { x: rect.x + rect.width, y: rect.y + rect.depth }, origin))
+    points.push(unproject(Point2 { x: rect.x, y: rect.y + rect.depth }, origin))
+    geo_ring(points)
+}
+
+pub fn geojson(spec: ProjectSpec, model: GeneratedModel) -> Result<str, str> {
+    let points: Vec<Point> = match aoi_points(spec.aoi) {
+        .Ok(value) => value,
+        .Err(message) => return .Err(message),
+    }
+    let collection: GeoJsonFeatureCollection = GeoJsonFeatureCollection {}
+    collection.features.push(GeoJsonFeature {
+        geometry: GeoJsonGeometry { coordinates: geo_ring(points) },
+        properties: GeoJsonProperties { name: "${spec.name} AOI".clone(), category: "aoi".clone() },
+    })
+    collection.features.push(GeoJsonFeature {
+        geometry: GeoJsonGeometry { coordinates: rect_ring(model.footprint, model.origin) },
+        properties: GeoJsonProperties { name: "${spec.name} building footprint".clone(), category: "footprint".clone() },
+    })
+    .Ok(std.json.encode(collection))
+}
+
+priv fn ifc_text(value: str) -> str {
+    value.replace("'", "''").replace("\n", " ")
+}
+
+priv fn ifc_guid(id: u64) -> str {
+    let digits: str = std.text.show(id)
+    let out: str = std.text.repeat("0", 22 - digits.len())
+    out.push(digits)
+    out
+}
+
+priv fn ifc_product_id(index: u64) -> u64 {
+    1000 + index * 20 + 12
+}
+
+priv fn ifc_room_id(index: u64) -> u64 {
+    5000 + index * 2
+}
+
+priv fn ifc_storey_id(index: u64) -> u64 {
+    100 + index * 10 + 3
+}
+
+priv fn ifc_element_lines(mut out: str, element: Element, index: u64) {
+    let base: u64 = 1000 + index * 20
+    let placement: u64 = base + 1
+    let axis: u64 = base + 2
+    let location: u64 = base + 3
+    let z_direction: u64 = base + 4
+    let x_direction: u64 = base + 5
+    let profile_axis: u64 = base + 6
+    let profile_point: u64 = base + 7
+    let profile: u64 = base + 8
+    let solid: u64 = base + 9
+    let representation: u64 = base + 10
+    let shape: u64 = base + 11
+    let product: u64 = base + 12
+    let cx: f64 = element.rect.x + element.rect.width / 2.0
+    let cy: f64 = element.rect.y + element.rect.depth / 2.0
+    let kind: str = if element.category == "wall" {
+        "IfcWall"
+    } else if element.category == "slab" || element.category == "roof" {
+        "IfcSlab"
+    } else {
+        "IfcBuildingElementProxy"
+    }
+    out.push("#${placement}=IfcLocalPlacement($,#${axis});\n")
+    out.push("#${axis}=IfcAxis2Placement3D(#${location},#${z_direction},#${x_direction});\n")
+    out.push("#${location}=IfcCartesianPoint((${std.text.show(cx)},${std.text.show(cy)},${std.text.show(element.z)}));\n")
+    out.push("#${z_direction}=IfcDirection((0.,0.,1.));\n")
+    out.push("#${x_direction}=IfcDirection((1.,0.,0.));\n")
+    out.push("#${profile_axis}=IfcAxis2Placement3D(#${profile_point},$,$);\n")
+    out.push("#${profile_point}=IfcCartesianPoint((0.,0.,0.));\n")
+    out.push("#${profile}=IfcRectangleProfileDef(.AREA.,$,#${profile_axis},${std.text.show(element.rect.width)},${std.text.show(element.rect.depth)});\n")
+    out.push("#${solid}=IfcExtrudedAreaSolid(#${profile},#${profile_axis},#${z_direction},${std.text.show(element.height)});\n")
+    out.push("#${representation}=IfcShapeRepresentation(#5,'Body','SweptSolid',(#${solid}));\n")
+    out.push("#${shape}=IfcProductDefinitionShape($,$,(#${representation}));\n")
+    out.push("#${product}=${kind}('${ifc_guid(product)}',$,'${ifc_text(element.name)}',$,'${ifc_text(element.category)}',#${placement},#${shape},$,$);\n")
+}
+
+pub fn ifc4(spec: ProjectSpec, model: GeneratedModel) -> str {
+    let project_name: str = ifc_text(spec.name)
+    let out: str = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition [CoordinationView]'),'2;1');\nFILE_NAME('${project_name}.ifc','1970-01-01T00:00:00',($),($),'Blood Web GIS','Blood Web GIS','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n"
+    out.push("#1=IfcCartesianPoint((0.,0.,0.));\n")
+    out.push("#2=IfcDirection((0.,0.,1.));\n")
+    out.push("#3=IfcDirection((1.,0.,0.));\n")
+    out.push("#4=IfcAxis2Placement3D(#1,#2,#3);\n")
+    out.push("#5=IfcGeometricRepresentationContext('Context','Model',3,1.E-5,#4,$);\n")
+    out.push("#6=IfcDimensionalExponents(1,0,0,0,0,0,0);\n")
+    out.push("#7=IfcSIUnit(#6,.LENGTHUNIT.,$,.METRE.);\n")
+    out.push("#8=IfcUnitAssignment((#7));\n")
+    out.push("#9=IfcProject('${ifc_guid(9)}',$,'${project_name}',$,$,'${project_name}',$,(#5),#8);\n")
+    out.push("#10=IfcAxis2Placement3D(#1,$,$);\n")
+    out.push("#11=IfcLocalPlacement($,#10);\n")
+    out.push("#12=IfcSite('${ifc_guid(12)}',$,'${project_name} site',$,$,#11,$,'${project_name} site',.ELEMENT.,$,$,$,$,$);\n")
+    out.push("#13=IfcAxis2Placement3D(#1,$,$);\n")
+    out.push("#14=IfcLocalPlacement($,#13);\n")
+    out.push("#15=IfcBuilding('${ifc_guid(15)}',$,'${project_name}',$,$,#14,$,'${project_name}',.ELEMENT.,$,$,$);\n")
+    out.push("#16=IfcRelAggregates('${ifc_guid(16)}',$,$,$,#9,(#12));\n")
+    out.push("#17=IfcRelAggregates('${ifc_guid(17)}',$,$,$,#12,(#15));\n")
+    for floor in model.floors {
+        let base: u64 = 100 + floor.index * 10
+        let storey: u64 = base + 3
+        let refs: str = ""
+        let element_index: u64 = 0
+        for element in model.elements {
+            if element.floor == floor.index {
+                if refs.len() > 0 { refs.push(",") }
+                refs.push("#${ifc_product_id(element_index)}")
+            }
+            element_index += 1
+        }
+        let room_index: u64 = 0
+        for room in model.rooms {
+            if room.floor == floor.index {
+                if refs.len() > 0 { refs.push(",") }
+                refs.push("#${ifc_room_id(room_index)}")
+            }
+            room_index += 1
+        }
+        out.push("#${base}=IfcCartesianPoint((0.,0.,${std.text.show(floor.z)}));\n")
+        out.push("#${base + 1}=IfcAxis2Placement3D(#${base},$,$);\n")
+        out.push("#${base + 2}=IfcLocalPlacement($,#${base + 1});\n")
+        out.push("#${storey}=IfcBuildingStorey('${ifc_guid(storey)}',$,'Floor ${floor.index + 1}',$,$,#${base + 2},$,'Floor ${floor.index + 1}',.ELEMENT.,${std.text.show(floor.z)});\n")
+        out.push("#${base + 4}=IfcRelAggregates('${ifc_guid(base + 4)}',$,$,$,#15,(#${storey}));\n")
+        out.push("#${base + 5}=IfcRelContainedInSpatialStructure('${ifc_guid(base + 5)}',$,$,$,(${refs}),#${storey});\n")
+    }
+    let element_index: u64 = 0
+    for element in model.elements {
+        ifc_element_lines(mut out, element, element_index)
+        element_index += 1
+    }
+    let room_index: u64 = 0
+    for room in model.rooms {
+        let id: u64 = ifc_room_id(room_index)
+        out.push("#${id}=IfcSpace('${ifc_guid(id)}',$,'${ifc_text(room.name)}',$,'room',$,$,'${ifc_text(room.name)}',.ELEMENT.,.INTERNAL(),$);\n")
+        room_index += 1
+    }
+    out.push("ENDSEC;\nEND-ISO-10303-21;\n")
+    out
+}
+
+@derive(Copy)
+pub struct CityPoint {
+    pub x: f64 = 0.0,
+    pub y: f64 = 0.0,
+    pub z: f64 = 0.0,
+}
+
+priv fn xml_text(value: str) -> str {
+    value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;")
+}
+
+priv fn city_face(mut out: str, id: str, name: str, points: Vec<CityPoint>) {
+    out.push("<gml:surfaceMember><gml:Polygon gml:id=\"${id}\"><gml:name>${xml_text(name)}</gml:name><gml:exterior><gml:LinearRing><gml:posList>")
+    for p in points {
+        out.push("${std.text.show(p.x)} ${std.text.show(p.y)} ${std.text.show(p.z)} ")
+    }
+    out.push("</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember>")
+}
+
+priv fn city_face5(mut out: str, id: str, name: str, a: CityPoint, b: CityPoint, c: CityPoint, d: CityPoint) {
+    let points: Vec<CityPoint> = Vec.new()
+    points.push(a)
+    points.push(b)
+    points.push(c)
+    points.push(d)
+    points.push(a)
+    city_face(mut out, id, name, points)
+}
+
+priv fn city_box_faces(mut out: str, element: Element) {
+    let x0: f64 = element.rect.x
+    let x1: f64 = element.rect.x + element.rect.width
+    let y0: f64 = element.rect.y
+    let y1: f64 = element.rect.y + element.rect.depth
+    let z0: f64 = element.z
+    let z1: f64 = element.z + element.height
+    let a: CityPoint = CityPoint { x: x0, y: y0, z: z0 }
+    let b: CityPoint = CityPoint { x: x1, y: y0, z: z0 }
+    let c: CityPoint = CityPoint { x: x1, y: y1, z: z0 }
+    let d: CityPoint = CityPoint { x: x0, y: y1, z: z0 }
+    let e: CityPoint = CityPoint { x: x0, y: y0, z: z1 }
+    let f: CityPoint = CityPoint { x: x1, y: y0, z: z1 }
+    let g: CityPoint = CityPoint { x: x1, y: y1, z: z1 }
+    let h: CityPoint = CityPoint { x: x0, y: y1, z: z1 }
+    city_face5(mut out, "${element.id}_bottom", "${element.name} bottom", a, b, c, d)
+    city_face5(mut out, "${element.id}_top", "${element.name} top", e, f, g, h)
+    city_face5(mut out, "${element.id}_south", "${element.name} south", a, b, f, e)
+    city_face5(mut out, "${element.id}_north", "${element.name} north", d, c, g, h)
+    city_face5(mut out, "${element.id}_west", "${element.name} west", a, d, h, e)
+    city_face5(mut out, "${element.id}_east", "${element.name} east", b, c, g, f)
+}
+
+priv fn city_room_floor(mut out: str, room: RoomModel) {
+    let a: CityPoint = CityPoint { x: room.rect.x, y: room.rect.y, z: room.base_z }
+    let b: CityPoint = CityPoint { x: room.rect.x + room.rect.width, y: room.rect.y, z: room.base_z }
+    let c: CityPoint = CityPoint { x: room.rect.x + room.rect.width, y: room.rect.y + room.rect.depth, z: room.base_z }
+    let d: CityPoint = CityPoint { x: room.rect.x, y: room.rect.y + room.rect.depth, z: room.base_z }
+    city_face5(mut out, "${room.id}_floor", room.name, a, b, c, d)
+}
+
+pub fn citygml(spec: ProjectSpec, model: GeneratedModel) -> str {
+    let name: str = xml_text(spec.name)
+    let out: str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<core:CityModel xmlns:core=\"http://www.opengis.net/citygml/2.0\" xmlns:bldg=\"http://www.opengis.net/citygml/2.0/building\" xmlns:gml=\"http://www.opengis.net/gml/3.2\"><core:cityObjectMember><bldg:Building gml:id=\"building\"><gml:name>${name}</gml:name><bldg:lod2MultiSurface><gml:MultiSurface>"
+    for element in model.elements {
+        city_box_faces(mut out, element)
+    }
+    for room in model.rooms {
+        city_room_floor(mut out, room)
+    }
+    out.push("</gml:MultiSurface></bldg:lod2MultiSurface></bldg:Building></core:cityObjectMember></core:CityModel>\n")
+    out
+}

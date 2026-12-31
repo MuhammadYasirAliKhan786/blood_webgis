@@ -1,0 +1,81 @@
+namespace blood_webgis
+
+priv fn sample_spec() -> ProjectSpec {
+    let spec: ProjectSpec = ProjectSpec {
+        name: "test_house",
+        floors: 2,
+        floor_height: 3.0,
+        wall_thickness: 0.2,
+    }
+    spec.aoi.bbox = .Some(Bbox { west: 72.0, south: 19.0, east: 72.001, north: 19.001 })
+    spec.rooms.push(RoomSpec { name: "Living", kind: "living", width: 8.0, depth: 6.0, floor: 1, furniture: true })
+    spec.rooms.push(RoomSpec { name: "Bedroom", kind: "bedroom", width: 4.0, depth: 4.0, floor: 2, furniture: true })
+    spec
+}
+
+test "generates a multi-floor model with rooms and 3D elements" {
+    let model: GeneratedModel = match generate(sample_spec()) {
+        .Ok(value) => value,
+        .Err(message) => {
+            std.r#test.fail_msg(message)
+            GeneratedModel {}
+        },
+    }
+    assert model.floors.len() == 2u64
+    assert model.rooms.len() == 2u64
+    assert model.elements.len() > 0u64
+    assert model.origin.lon > 72.0
+    assert model.origin.lat > 19.0
+}
+
+test "writes GeoJSON, IFC4, and CityGML outputs" {
+    let spec: ProjectSpec = sample_spec()
+    let model: GeneratedModel = match generate(spec) {
+        .Ok(value) => value,
+        .Err(message) => {
+            std.r#test.fail_msg(message)
+            GeneratedModel {}
+        },
+    }
+    let geo: str = match geojson(spec, model) {
+        .Ok(value) => value,
+        .Err(message) => {
+            std.r#test.fail_msg(message)
+            ""
+        },
+    }
+    assert geo.contains("\"type\":\"FeatureCollection\"")
+    assert geo.contains("building footprint")
+    let ifc: str = ifc4(spec, model)
+    assert ifc.contains("ISO-10303-21")
+    assert ifc.contains("IfcProject")
+    assert ifc.contains("IfcBuildingStorey")
+    assert ifc.contains("IfcSpace")
+    let city: str = citygml(spec, model)
+    assert city.contains("CityModel")
+    assert city.contains("gml:Polygon")
+}
+
+test "accepts a drawn polygon AOI" {
+    let spec: ProjectSpec = ProjectSpec { name: "polygon_house", floors: 1 }
+    spec.aoi.polygon.push(Point { lon: 72.0, lat: 19.0 })
+    spec.aoi.polygon.push(Point { lon: 72.001, lat: 19.0 })
+    spec.aoi.polygon.push(Point { lon: 72.001, lat: 19.001 })
+    spec.aoi.polygon.push(Point { lon: 72.0, lat: 19.001 })
+    spec.rooms.push(RoomSpec { name: "Room", kind: "room", width: 4.0, depth: 4.0, floor: 1, furniture: false })
+    let model: GeneratedModel = match generate(spec) {
+        .Ok(value) => value,
+        .Err(message) => {
+            std.r#test.fail_msg(message)
+            GeneratedModel {}
+        },
+    }
+    assert model.floors.len() == 1u64
+    assert model.rooms.len() == 1u64
+}
+
+test "rejects a missing AOI" {
+    let spec: ProjectSpec = ProjectSpec {}
+    let result: Result<(), str> = validate_spec(spec)
+    assert result is .Err
+}

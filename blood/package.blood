@@ -1,0 +1,5 @@
+Package {
+    name: "blood_webgis"
+    version: "0.1.0"
+    entry: "blood_webgis.main"
+}

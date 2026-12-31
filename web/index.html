@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Blood Web GIS</title>
+  </head>
+  <body>
+    <div id="app">
+      <aside id="sidebar">
+        <h1>Blood Web GIS</h1>
+        <section>
+          <label for="project-name">Project name</label>
+          <input id="project-name" value="sample_house" />
+        </section>
+        <section>
+          <label for="aoi-mode">AOI method</label>
+          <select id="aoi-mode">
+            <option value="polygon">Draw polygon on map</option>
+            <option value="bbox">Bounding box coordinates</option>
+          </select>
+          <div id="bbox-fields" class="hidden">
+            <div class="grid-2">
+              <label>West <input id="bbox-west" type="number" step="any" value="72.8770" /></label>
+              <label>South <input id="bbox-south" type="number" step="any" value="19.0755" /></label>
+              <label>East <input id="bbox-east" type="number" step="any" value="72.8780" /></label>
+              <label>North <input id="bbox-north" type="number" step="any" value="19.0765" /></label>
+            </div>
+          </div>
+          <p id="aoi-help">Click the map to add polygon vertices. At least 3 points are required.</p>
+          <button id="clear-aoi" type="button">Clear drawn AOI</button>
+        </section>
+        <section>
+          <div class="grid-3">
+            <label>Floors <input id="floors" type="number" min="1" max="20" value="2" /></label>
+            <label>Floor height (m) <input id="floor-height" type="number" step="any" value="3.0" /></label>
+            <label>Wall thickness (m) <input id="wall-thickness" type="number" step="any" value="0.2" /></label>
+          </div>
+        </section>
+        <section>
+          <div class="section-heading">
+            <h2>Rooms</h2>
+            <button id="add-room" type="button">Add room</button>
+          </div>
+          <div id="rooms"></div>
+        </section>
+        <section>
+          <button id="generate" class="primary" type="button">Generate 3D BIM/GIS model</button>
+          <div id="downloads" class="hidden">
+            <button data-download="geojson" type="button">GeoJSON</button>
+            <button data-download="ifc" type="button">IFC4</button>
+            <button data-download="citygml" type="button">CityGML</button>
+            <button data-download="model" type="button">Model JSON</button>
+          </div>
+        </section>
+        <div id="status" role="status"></div>
+      </aside>
+      <main id="workspace">
+        <div id="map"></div>
+        <div id="scene" class="scene hidden"></div>
+      </main>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

@@ -2,5 +2,22 @@
   "name": "blood-webgis",
   "version": "0.1.0",
   "private": true,
-  "description": "Blood-powered 3D GIS and BIM generator"
+  "type": "module",
+  "description": "Blood-powered 3D GIS and BIM generator",
+  "scripts": {
+    "build:blood": "cd blood && blood build blood_webgis.main -o ../blood_webgis",
+    "build": "npm run build:blood && vite build",
+    "start": "node server/index.js",
+    "dev": "vite",
+    "dev:server": "node server/index.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "maplibre-gl": "^6.23.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "vite": "^8.4.6"
+  }
 }
