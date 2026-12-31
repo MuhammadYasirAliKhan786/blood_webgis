@@ -1,0 +1,19 @@
+{
+  "name": "Blood Web GIS",
+  "build": {
+    "dockerfile": "../Dockerfile",
+    "context": ".."
+  },
+  "remoteUser": "node",
+  "postCreateCommand": "cd blood && blood load --stage-only . && cd .. && npm ci && npm run build",
+  "forwardPorts": [8787, 5173],
+  "portsAttributes": {
+    "8787": {
+      "label": "Blood Web GIS",
+      "onAutoForward": "openBrowser"
+    },
+    "5173": {
+      "label": "Vite dev server"
+    }
+  }
+}
